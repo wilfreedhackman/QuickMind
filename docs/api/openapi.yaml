@@ -1,0 +1,621 @@
+openapi: 3.1.0
+info:
+  title: Revision Cours API
+  version: 1.0.0
+  description: |
+    API JSON de la plateforme Revision Cours. Conventions : docs/04-contrat-api.md.
+    Authentification : Laravel Sanctum en mode SPA (cookie de session + en-tête X-XSRF-TOKEN).
+    Les opérations marquées `x-status: todo` sont spécifiées mais pas encore implémentées.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local
+tags:
+  - name: Système
+  - name: Auth
+  - name: Profil
+  - name: Workshops
+  - name: Quiz
+  - name: Pas à pas
+  - name: TP SQL
+  - name: Classement
+
+paths:
+  /health:
+    get:
+      tags: [Système]
+      summary: État de l'API
+      x-status: done
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { status: { type: string, const: ok } } }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Inscription
+      x-status: todo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, passwordConfirmation]
+              properties:
+                name: { type: string, maxLength: 120 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                passwordConfirmation: { type: string }
+      responses:
+        "201": { $ref: "#/components/responses/UserResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Connexion (ouvre la session)
+      x-status: todo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                remember: { type: boolean, default: false }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Déconnexion
+      x-status: todo
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Session fermée }
+
+  /me:
+    get:
+      tags: [Profil]
+      summary: Utilisateur courant
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      tags: [Profil]
+      summary: Mettre à jour le profil (thème, objectif, rappel)
+      x-status: todo
+      security: [{ sanctum: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 120 }
+                theme: { $ref: "#/components/schemas/ThemeId" }
+                dailyGoalMinutes: { type: integer, minimum: 5, maximum: 240 }
+                reminderTime: { type: [string, "null"], pattern: "^\\d{2}:\\d{2}$" }
+      responses:
+        "200": { $ref: "#/components/responses/UserResponse" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/dashboard:
+    get:
+      tags: [Profil]
+      summary: Données de l'écran d'accueil
+      x-status: todo
+      security: [{ sanctum: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Dashboard" }
+
+  /workshops:
+    get:
+      tags: [Workshops]
+      summary: Workshops publiés, dans l'ordre d'affichage
+      x-status: done
+      parameters:
+        - { name: category, in: query, schema: { $ref: "#/components/schemas/WorkshopCategory" } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Workshop" } }
+
+  /workshops/{slug}:
+    get:
+      tags: [Workshops]
+      summary: Détail d'un workshop
+      x-status: done
+      parameters: [{ $ref: "#/components/parameters/Slug" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/Workshop" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /workshops/{slug}/lessons:
+    get:
+      tags: [Workshops]
+      summary: Leçons du workshop avec leur statut pour l'utilisateur
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Slug" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/LessonSummary" } }
+
+  /lessons/{id}/complete:
+    post:
+      tags: [Workshops]
+      summary: Marquer une leçon comme terminée
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Progression mise à jour }
+        "409": { description: Leçon verrouillée }
+
+  /workshops/{slug}/quiz-attempts:
+    post:
+      tags: [Quiz]
+      summary: Démarrer un quiz (renvoie les questions SANS les bonnes réponses)
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Slug" }]
+      responses:
+        "201":
+          description: Tentative créée
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/QuizAttempt" } } }
+
+  /quiz-attempts/{id}/answers:
+    post:
+      tags: [Quiz]
+      summary: Répondre à une question (correction serveur)
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [questionId, optionId]
+              properties:
+                questionId: { type: integer }
+                optionId: { type: integer }
+      responses:
+        "200":
+          description: Correction
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      isCorrect: { type: boolean }
+                      correctOptionId: { type: integer }
+                      explanation: { type: string }
+        "409": { description: Question déjà répondue ou tentative terminée }
+
+  /quiz-attempts/{id}/finish:
+    post:
+      tags: [Quiz]
+      summary: Terminer le quiz
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Résultat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      score: { type: integer }
+                      maxScore: { type: integer }
+                      accuracy: { type: number }
+                      durationSeconds: { type: integer }
+                      pointsEarned: { type: integer }
+
+  /workshops/{slug}/qa-cards:
+    get:
+      tags: [Pas à pas]
+      summary: Cartes questions-réponses du workshop
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Slug" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/QaCard" } }
+
+  /qa-cards/{id}/reviews:
+    post:
+      tags: [Pas à pas]
+      summary: Auto-évaluation d'une carte
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [verdict]
+              properties:
+                verdict: { type: string, enum: [compris, a_revoir] }
+      responses:
+        "201": { description: Enregistré }
+
+  /tps:
+    get:
+      tags: [TP SQL]
+      summary: Liste des TP avec le statut de l'utilisateur
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [todo, done] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/TpSummary" } }
+
+  /tps/{slug}:
+    get:
+      tags: [TP SQL]
+      summary: Détail d'un TP (schéma, données de départ, exercices sans solution)
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Slug" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/TpDetail" } } }
+        "403": { description: TP verrouillé }
+
+  /tp-exercises/{id}/hints:
+    post:
+      tags: [TP SQL]
+      summary: Révéler l'indice suivant (réduit les points)
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Indice
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      index: { type: integer }
+                      text: { type: string }
+                      remaining: { type: integer }
+
+  /tp-exercises/{id}/attempts:
+    post:
+      tags: [TP SQL]
+      summary: Valider une requête SQL dans le bac à sable
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sql]
+              properties:
+                sql: { type: string, maxLength: 5000 }
+      responses:
+        "200":
+          description: Verdict
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/TpVerdict" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /leaderboard:
+    get:
+      tags: [Classement]
+      summary: Classement de la promo
+      x-status: todo
+      security: [{ sanctum: [] }]
+      parameters:
+        - { name: period, in: query, schema: { type: string, enum: [week, month, all], default: week } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/LeaderboardEntry" } }
+                  meta:
+                    type: object
+                    properties:
+                      me: { $ref: "#/components/schemas/LeaderboardEntry" }
+                      pointsToNextRank: { type: [integer, "null"] }
+
+components:
+  securitySchemes:
+    sanctum:
+      type: apiKey
+      in: cookie
+      name: revision-cours-session
+      description: Cookie de session Laravel + en-tête X-XSRF-TOKEN sur les requêtes d'écriture.
+
+  parameters:
+    Slug: { name: slug, in: path, required: true, schema: { type: string } }
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+
+  responses:
+    UserResponse:
+      description: Utilisateur
+      content:
+        application/json:
+          schema: { type: object, properties: { data: { $ref: "#/components/schemas/User" } } }
+    ValidationError:
+      description: Données invalides
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ValidationError" }
+    Unauthenticated:
+      description: Non authentifié
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Introuvable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Trop de requêtes
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    ValidationError:
+      type: object
+      required: [message, errors]
+      properties:
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+
+    ThemeId: { type: string, enum: [nuit, lin, ocean, aurore, menthe] }
+    WorkshopCategory: { type: string, enum: [donnees, algo, reseaux, ia, securite] }
+    WorkshopGradient: { type: string, enum: [blue, pink, green, orange, violet] }
+    GlassIllustration: { type: string, enum: [db, cube, planet, bulb, shield] }
+
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string, format: email }
+        role: { type: string, enum: [student, teacher, admin] }
+        cohort: { type: [string, "null"] }
+        theme: { $ref: "#/components/schemas/ThemeId" }
+        dailyGoalMinutes: { type: integer }
+        reminderTime: { type: [string, "null"] }
+
+    Workshop:
+      type: object
+      required: [id, slug, title, description, category, lessonsCount, durationMinutes, gradient, illustration, progress]
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: "#/components/schemas/WorkshopCategory" }
+        lessonsCount: { type: integer }
+        durationMinutes: { type: integer }
+        gradient: { $ref: "#/components/schemas/WorkshopGradient" }
+        illustration: { $ref: "#/components/schemas/GlassIllustration" }
+        progress:
+          type: [object, "null"]
+          properties:
+            completedLessons: { type: integer }
+
+    LessonSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        position: { type: integer }
+        title: { type: string }
+        kind: { type: string, enum: [cours, exercice, atelier, cas] }
+        durationMinutes: { type: integer }
+        status: { type: string, enum: [done, current, locked] }
+
+    Dashboard:
+      type: object
+      properties:
+        currentWorkshop: { oneOf: [{ $ref: "#/components/schemas/Workshop" }, { type: "null" }] }
+        streakDays: { type: integer }
+        lessonsCompleted: { type: integer }
+        points: { type: integer }
+        timeSpent:
+          type: array
+          description: Un élément par jour du mois courant
+          items:
+            type: object
+            properties:
+              date: { type: string, format: date }
+              theoryMinutes: { type: integer }
+              practiceMinutes: { type: integer }
+
+    QuizAttempt:
+      type: object
+      properties:
+        id: { type: integer }
+        questions:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              prompt: { type: string }
+              options:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: integer }
+                    label: { type: string }
+        timeLimitSeconds: { type: integer }
+
+    QaCard:
+      type: object
+      properties:
+        id: { type: integer }
+        position: { type: integer }
+        shortTitle: { type: string }
+        question: { type: string }
+        hint: { type: string }
+        answerMd: { type: string }
+        codeExample: { type: [string, "null"] }
+        codeLanguage: { type: [string, "null"] }
+        lastVerdict: { type: [string, "null"], enum: [compris, a_revoir, null] }
+
+    TpSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, examples: [TP2] }
+        slug: { type: string }
+        title: { type: string }
+        exercisesCount: { type: integer }
+        durationMinutes: { type: integer }
+        difficulty: { type: integer, minimum: 1, maximum: 3 }
+        status: { type: string, enum: [done, in_progress, todo, locked] }
+        completedExercises: { type: integer }
+        grade: { type: [string, "null"], examples: ["18/20"] }
+
+    TpDetail:
+      allOf:
+        - $ref: "#/components/schemas/TpSummary"
+        - type: object
+          properties:
+            schemaSql: { type: string, description: Script de création des tables (exécuté dans PGlite) }
+            seedSql: { type: string, description: Données de départ (exécutées dans PGlite) }
+            tables:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  columns:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        type: { type: string }
+                        key: { type: [string, "null"], enum: [PK, FK, null] }
+            exercises:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: integer }
+                  position: { type: integer }
+                  title: { type: string }
+                  instructions: { type: string }
+                  hintsCount: { type: integer }
+                  maxPoints: { type: integer }
+                  status: { type: string, enum: [done, current, todo] }
+
+    TpVerdict:
+      type: object
+      required: [isCorrect, rowCount, durationMs, points]
+      properties:
+        isCorrect: { type: boolean }
+        rowCount: { type: integer }
+        durationMs: { type: integer }
+        points: { type: integer }
+        diff:
+          type: [object, "null"]
+          properties:
+            reason: { type: string, enum: [columns, row_count, values, order] }
+            expected: {}
+            actual: {}
+
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank: { type: integer }
+        userId: { type: integer }
+        name: { type: string }
+        initials: { type: string }
+        points: { type: integer }
+        isMe: { type: boolean }

@@ -1,0 +1,104 @@
+@import 'tailwindcss';
+
+/*
+ * Thèmes de Revision Cours.
+ * Chaque thème redéfinit les mêmes jetons (tokens). Les composants n'utilisent
+ * QUE ces jetons (via les utilitaires Tailwind ci-dessous), jamais de couleurs en dur.
+ * Source : docs/05-design-system.md et la maquette.
+ */
+:root,
+[data-theme='nuit'] {
+  --rc-bg: #111113;
+  --rc-surface: #1c1c1f;
+  --rc-surface-2: #2a2a2f;
+  --rc-text: #ffffff;
+  --rc-muted: #a6a6b0;
+  --rc-nav-bg: #ffffff;
+  --rc-nav-active: #111113;
+  --rc-line: rgb(255 255 255 / 0.08);
+  color-scheme: dark;
+}
+[data-theme='lin'] {
+  --rc-bg: #f3efe7;
+  --rc-surface: #ffffff;
+  --rc-surface-2: #e6dfd2;
+  --rc-text: #141414;
+  --rc-muted: #5e5850;
+  --rc-nav-bg: #141414;
+  --rc-nav-active: #ffffff;
+  --rc-line: rgb(0 0 0 / 0.07);
+  color-scheme: light;
+}
+[data-theme='ocean'] {
+  --rc-bg: #0a1428;
+  --rc-surface: #132240;
+  --rc-surface-2: #1d3058;
+  --rc-text: #eef3ff;
+  --rc-muted: #a3b3d1;
+  --rc-nav-bg: #eef3ff;
+  --rc-nav-active: #0a1428;
+  --rc-line: rgb(255 255 255 / 0.08);
+  color-scheme: dark;
+}
+[data-theme='aurore'] {
+  --rc-bg: #190f27;
+  --rc-surface: #251839;
+  --rc-surface-2: #33234d;
+  --rc-text: #f7f0ff;
+  --rc-muted: #bca9d6;
+  --rc-nav-bg: #f7f0ff;
+  --rc-nav-active: #190f27;
+  --rc-line: rgb(255 255 255 / 0.08);
+  color-scheme: dark;
+}
+[data-theme='menthe'] {
+  --rc-bg: #e7f3ec;
+  --rc-surface: #ffffff;
+  --rc-surface-2: #cfe5d8;
+  --rc-text: #0e1f17;
+  --rc-muted: #4c6357;
+  --rc-nav-bg: #0e1f17;
+  --rc-nav-active: #ffffff;
+  --rc-line: rgb(0 0 0 / 0.07);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--rc-bg);
+  --color-surface: var(--rc-surface);
+  --color-surface-2: var(--rc-surface-2);
+  --color-fg: var(--rc-text);
+  --color-muted: var(--rc-muted);
+  --color-nav: var(--rc-nav-bg);
+  --color-nav-active: var(--rc-nav-active);
+  --color-line: var(--rc-line);
+  --color-success: #1f9d55;
+  --color-danger: #c93434;
+  --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Dégradés des cartes de workshop (identiques dans tous les thèmes). */
+@utility bg-grad-blue {
+  background-image: linear-gradient(135deg, #a7e3ff 0%, #7fb2ff 45%, #8c7bff 100%);
+}
+@utility bg-grad-pink {
+  background-image: linear-gradient(135deg, #ffb3d9 0%, #f07bd0 50%, #b36bff 100%);
+}
+@utility bg-grad-green {
+  background-image: linear-gradient(135deg, #c4f7d4 0%, #5fe0a8 50%, #2bc4c4 100%);
+}
+@utility bg-grad-orange {
+  background-image: linear-gradient(135deg, #ffd39b 0%, #ff9d7a 50%, #ff6b8b 100%);
+}
+@utility bg-grad-violet {
+  background-image: linear-gradient(135deg, #d9ccff 0%, #9c8cff 50%, #5a8bff 100%);
+}
+
+body {
+  margin: 0;
+  background: var(--rc-bg);
+  color: var(--rc-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

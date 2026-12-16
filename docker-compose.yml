@@ -1,0 +1,26 @@
+# Services de développement local. Lancer : docker compose up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: revision
+      POSTGRES_PASSWORD: revision
+      POSTGRES_DB: revision_cours
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U revision -d revision_cours"]
+      interval: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025" # interface web
+      - "1025:1025" # SMTP
+
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+# Systèmes et éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Secrets : seuls les .env.example sont versionnés
+.env
+.env.*
+!.env.example
+
+# Les .gitignore de frontend/ et backend/ gèrent node_modules, vendor, dist, storage…

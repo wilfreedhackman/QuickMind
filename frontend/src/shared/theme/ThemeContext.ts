@@ -1,0 +1,10 @@
+import { createContext } from 'react'
+import type { ThemeId } from './themes'
+
+export interface ThemeContextValue {
+  theme: ThemeId
+  setTheme: (theme: ThemeId) => void
+  cycleTheme: () => void
+}
+
+export const ThemeContext = createContext<ThemeContextValue | null>(null)

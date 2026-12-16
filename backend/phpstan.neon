@@ -1,0 +1,10 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - database/factories/
+        - routes/
+    # Monter progressivement vers 8 (voir docs/08-qualite-et-tests.md).
+    level: 6
