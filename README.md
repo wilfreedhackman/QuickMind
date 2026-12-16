@@ -28,6 +28,28 @@ cd backend  && composer install && cp .env.example .env && php artisan key:gener
 cd frontend && npm ci && cp .env.example .env.local && npm run dev
 ```
 
+## Comptes de démonstration
+
+`php artisan migrate:fresh --seed` crée 5 workshops (leçons, quiz, cartes pas à pas),
+3 TP SQL, une promo « Promo 2026 » et ces comptes fictifs (mot de passe : `password`) :
+
+| E-mail | Pour tester |
+|---|---|
+| `etudiant@revision.test` | Parcours en cours (leçons faites, 2 quiz, TP1 terminé, TP2 à 2/4, série de 5 jours, classement) et un cours importé, privé : « Docker et conteneurs » |
+| `nouveau@revision.test` | Compte vide : premier lancement, tout est à découvrir |
+| `partage@revision.test` | Autrice du cours « Git et GitHub » et du TP SQL « Bibliothèque municipale », partagés dans l'espace public (`/espace-public`) |
+
+10 camarades fictifs remplissent le classement. Le premier écran d'un nouveau navigateur
+est l'onboarding (`/bienvenue`) ; les e-mails de réinitialisation arrivent dans Mailpit.
+
+## Application installable (PWA)
+
+En production (`npm run build && npm run preview`), l'application est installable
+(manifeste `public/manifest.webmanifest`, icônes `public/icons/`, service worker
+`public/sw.js`). Hors ligne, la coquille s'ouvre et affiche un message ; les données
+de l'API ne sont jamais mises en cache. Le service worker n'est pas actif avec `npm run dev`.
+Icônes régénérables avec `node scripts/generate-icons.mjs`.
+
 ## Commandes
 
 | Action | Backend (`backend/`) | Frontend (`frontend/`) |
@@ -37,6 +59,7 @@ cd frontend && npm ci && cp .env.example .env.local && npm run dev
 | Style | `composer lint` / `composer format` | `npm run lint` / `npm run format` |
 | Types / analyse | `composer analyse` (Larastan) | `npm run typecheck` |
 | Build | n/a | `npm run build` |
+| TP SQL | `php artisan tp:sync` / `php artisan tp:check` | n/a |
 
 ## Documentation
 
@@ -62,5 +85,5 @@ Commence par [`docs/README.md`](docs/README.md). Les règles de contribution son
 
 ## Statut
 
-Version `0.1.0` : socle technique. Le module « workshops » (API + liste) sert d'exemple
-de bout en bout ; les autres écrans sont à implémenter selon la roadmap.
+Parcours étudiant complet (connexion → accueil → workshops et leçons → quiz et défi du
+jour → pas à pas → TP SQL → classement → profil) et PWA. Reste à faire : l'export RGPD et la suppression de compte (voir la roadmap).

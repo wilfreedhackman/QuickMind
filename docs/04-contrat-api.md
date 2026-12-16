@@ -51,38 +51,54 @@ Les routes protégées renvoient **401** sans session et **403** si la Policy re
 
 ## Endpoints (v1)
 
-✅ = implémenté dans le socle, ⏳ = à implémenter.
+✅ = implémenté, ⏳ = à implémenter.
 
 | Méthode | Chemin | Description | Auth | État |
 |---|---|---|---|---|
 | GET | `/health` | état de l'API | non | ✅ |
-| POST | `/auth/register` | inscription | non | ⏳ |
-| POST | `/auth/login` | connexion | non | ⏳ |
-| POST | `/auth/logout` | déconnexion | oui | ⏳ |
-| POST | `/auth/forgot-password` | lien de réinitialisation | non | ⏳ |
-| GET | `/me` | utilisateur courant | oui | ✅ (brut) |
-| PATCH | `/me` | thème, objectif, rappel, nom | oui | ⏳ |
-| GET | `/me/dashboard` | données de l'accueil | oui | ⏳ |
-| GET | `/workshops` | liste des workshops publiés | non* | ✅ |
-| GET | `/workshops/{slug}` | détail d'un workshop | non* | ✅ |
-| GET | `/workshops/{slug}/lessons` | leçons + statut | oui | ⏳ |
-| GET | `/lessons/{id}` | contenu d'une leçon | oui | ⏳ |
-| POST | `/lessons/{id}/complete` | terminer une leçon | oui | ⏳ |
-| POST | `/workshops/{slug}/quiz-attempts` | démarrer un quiz | oui | ⏳ |
-| POST | `/quiz-attempts/{id}/answers` | répondre à une question | oui | ⏳ |
-| POST | `/quiz-attempts/{id}/finish` | terminer et obtenir le score | oui | ⏳ |
-| GET | `/daily-challenge` | défi du jour | oui | ⏳ |
-| GET | `/workshops/{slug}/qa-cards` | cartes pas à pas | oui | ⏳ |
-| POST | `/qa-cards/{id}/reviews` | auto-évaluation | oui | ⏳ |
-| GET | `/tps` | liste des TP + statut | oui | ⏳ |
-| GET | `/tps/{slug}` | détail : schéma, données, exercices | oui | ⏳ |
-| POST | `/tp-exercises/{id}/hints` | révéler l'indice suivant | oui | ⏳ |
-| POST | `/tp-exercises/{id}/attempts` | valider une requête | oui | ⏳ |
-| GET | `/leaderboard?period=week\|month\|all` | classement de la promo | oui | ⏳ |
+| POST | `/auth/register` | inscription | non | ✅ |
+| POST | `/auth/login` | connexion | non | ✅ |
+| POST | `/auth/logout` | déconnexion | oui | ✅ |
+| POST | `/auth/forgot-password` | lien de réinitialisation (toujours 202) | non | ✅ |
+| POST | `/auth/reset-password` | nouveau mot de passe avec le jeton | non | ✅ |
+| GET | `/me` | utilisateur courant | oui | ✅ |
+| PATCH | `/me` | thème, objectif, rappel, nom | oui | ✅ |
+| GET | `/me/dashboard` | données de l'accueil | oui | ✅ |
+| GET | `/workshops` | exemples + mes cours ; `?space=public` : espace public ; `?q=` recherche | non* | ✅ |
+| GET | `/workshops/{slug}` | détail (exemple, mon cours ou cours partagé) | non* | ✅ |
+| GET | `/workshops/{slug}/lessons` | leçons + statut | oui | ✅ |
+| GET | `/lessons/{id}` | contenu d'une leçon | oui | ✅ |
+| POST | `/lessons/{id}/complete` | terminer une leçon | oui | ✅ |
+| POST | `/workshops/{slug}/quiz-attempts` | démarrer un quiz | oui | ✅ |
+| POST | `/quiz-attempts/{id}/answers` | répondre à une question | oui | ✅ |
+| POST | `/quiz-attempts/{id}/finish` | terminer et obtenir le score | oui | ✅ |
+| GET | `/daily-challenge` | état du défi du jour | oui | ✅ |
+| POST | `/daily-challenge/attempts` | démarrer le défi du jour (1 fois par jour) | oui | ✅ |
+| GET | `/workshops/{slug}/qa-cards` | cartes pas à pas | oui | ✅ |
+| POST | `/qa-cards/{id}/reviews` | auto-évaluation | oui | ✅ |
+| GET | `/tps` | liste des TP + statut | oui | ✅ |
+| GET | `/tps/{slug}` | détail : schéma, données, exercices | oui | ✅ |
+| POST | `/tp-exercises/{id}/hints` | révéler l'indice suivant | oui | ✅ |
+| POST | `/tp-exercises/{id}/attempts` | valider une requête | oui | ✅ |
+| GET | `/leaderboard?period=week\|month\|all` | classement de la promo | oui | ✅ |
+| POST | `/me/workshops/import/preview` | analyser un fichier .md sans l'enregistrer | oui | ✅ |
+| POST | `/me/workshops/import` | créer un cours depuis un fichier .md | oui | ✅ |
+| GET, POST | `/me/workshops` | mes cours (brouillons compris), création d'un cours vide | oui | ✅ |
+| GET, PATCH, DELETE | `/me/workshops/{id}` | contenu complet, modification, publication, partage, suppression | auteur | ✅ |
+| POST | `/me/workshops/{id}/lessons` | ajouter une leçon | auteur | ✅ |
+| PATCH, DELETE | `/me/lessons/{id}` | modifier, déplacer, supprimer une leçon | auteur | ✅ |
+| POST | `/me/workshops/{id}/quiz-questions` | ajouter une question de QCM | auteur | ✅ |
+| PATCH, DELETE | `/me/quiz-questions/{id}` | modifier (propositions comprises), supprimer | auteur | ✅ |
+| POST | `/me/workshops/{id}/qa-cards` | ajouter une carte pas à pas | auteur | ✅ |
+| PATCH, DELETE | `/me/qa-cards/{id}` | modifier, déplacer, supprimer une carte | auteur | ✅ |
 
-\* Lecture publique du catalogue ; le champ `progress` vaut `null` sans session.
+\* Sans session : les seuls exemples de la plateforme, `progress` à `null` ; `space=public` répond 401.
 
-Les routes du back-office sont sous `/api/v1/admin/*` et exigent le rôle `teacher` ou `admin`.
+« Mes workshops » (`/api/v1/me/workshops*`) : chaque utilisateur gère **ses** cours
+(`WorkshopPolicy`, propriétaire seulement) ; le cours d'un autre ou un exemple répond **404**.
+Ces routes désignent un workshop par son `id` (le slug peut changer) et renvoient les bonnes
+réponses des QCM, jamais exposées ailleurs. L'import est limité à 20 requêtes par minute
+(429) ; format du fichier : [12-format-workshop-markdown.md](12-format-workshop-markdown.md).
 
 ## Exemple : `GET /api/v1/workshops`
 
@@ -128,8 +144,13 @@ Réponse 200 :
 Réponse 200 (incorrecte) : `isCorrect: false` et `diff` du type
 `{ "reason": "row_count", "expected": 4, "actual": 6 }`
 (raisons possibles : `columns`, `row_count`, `values`, `order`).
-Erreur SQL : 422 avec `errors.sql = ["syntax error at or near \"FORM\" (ligne 2)"]`.
-Dépassement de délai : 422 avec `errors.sql = ["La requête a dépassé 2 secondes."]`.
+La réponse contient aussi `columns` et `rows` (200 lignes au plus) pour afficher le résultat.
+
+Erreur SQL (syntaxe, délai dépassé, écriture refusée, trop de lignes) : **200** avec
+`isCorrect: false` et `error = { "code": "syntax", "message": "syntax error at or near \"FORM\" (ligne 2)" }`
+(codes : `syntax`, `timeout`, `read_only`, `too_many_rows`), comme décrit dans
+[06-moteur-tp-sql.md](06-moteur-tp-sql.md). Seule une requête mal formée côté HTTP
+(vide, plus de 5 000 caractères, plusieurs instructions) renvoie **422** sur `errors.sql`.
 
 ## Évolution du contrat
 

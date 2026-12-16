@@ -21,9 +21,11 @@ demandent d'installer une base de données, ce qui freine la pratique régulièr
 
 | Persona | Besoin principal | Rôle applicatif |
 |---|---|---|
-| **Étudiant** (cible principale) | Réviser vite, pratiquer le SQL sans installation, voir sa progression | `student` |
-| **Enseignant / formateur** | Publier des workshops, quiz et TP ; suivre la promo | `teacher` |
-| **Administrateur** | Gérer les comptes, les promos et la modération | `admin` |
+| **Particulier qui révise** (cible principale) | Créer ses cours en quelques minutes (fichier Markdown généré par une IA), réviser vite, pratiquer le SQL, voir sa progression | `student` |
+| **Auteur qui partage** | Mettre un de ses cours dans l'espace public pour que d'autres le révisent | `student` |
+| **Administrateur** | Gérer les comptes et, plus tard, modérer l'espace public | `admin` |
+
+Il n'y a **pas de rôle enseignant** : chacun crée et gère ses propres cours (ADR-0005).
 
 ## Objectifs mesurables (v1)
 
@@ -43,7 +45,8 @@ demandent d'installer une base de données, ce qui freine la pratique régulièr
 - Questions-réponses pas à pas avec auto-évaluation.
 - TP SQL : liste, exercice avec éditeur, exécution locale (PGlite), validation serveur.
 - Classement hebdomadaire / mensuel / global de la promo.
-- Back-office minimal enseignant (création de contenus via formulaires).
+- Création de cours par import d'un fichier Markdown (3 prompts fournis : cours complet, quiz
+  seul, fiches pas à pas), correction dans « Mes workshops », partage dans l'espace public.
 
 ### Hors périmètre v1
 - Application mobile native (le site est responsive et installable en PWA plus tard).

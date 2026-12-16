@@ -2,3 +2,7 @@ dist
 coverage
 node_modules
 playwright-report
+
+# Exemples du format d’import : copies exactes de backend/database/seeders/content/docker-conteneurs.md et tp-bibliotheque.md
+public/exemple-workshop.md
+public/exemple-tp.md

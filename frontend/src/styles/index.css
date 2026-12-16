@@ -102,3 +102,38 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
+
+/*
+ * Couleurs fonctionnelles communes à tous les thèmes (graphique de l'accueil,
+ * blocs de code, texte posé sur les pastilles succès / erreur).
+ */
+@theme inline {
+  --color-chart-theory: #f59ad0;
+  --color-chart-practice: #7cc4ff;
+  --color-code-bg: #0e0e13;
+  --color-code-bar: #17171e;
+  --color-code-fg: #e6e6f0;
+  --color-code-muted: #8a8a9a;
+  --color-on-status: #ffffff;
+  --color-on-grad: #141414;
+  --color-on-grad-muted: #24232a;
+}
+
+/* Focus visible sur tous les éléments interactifs (docs/05-design-system.md §8). */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--rc-text);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    rotate: 0deg !important;
+  }
+  .rc-tilt {
+    transform: none !important;
+  }
+}

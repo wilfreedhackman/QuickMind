@@ -56,7 +56,7 @@ Code attendu : `frontend/src/features/tp-sql/sql/` (`createTpDatabase.ts`, `runQ
 
 | Mesure | Détail |
 |---|---|
-| Base séparée | `revision_sandbox`, jamais la base applicative. Connexion Laravel `sandbox` dans `config/database.php`. |
+| Base séparée | `revision_sandbox`, jamais la base applicative. Connexion Laravel `sandbox` (rôle lecture seule) dans `config/database.php`, forcée dans `SandboxSqlRunner` (jamais injectée). Une seconde connexion `sandbox_admin` (propriétaire, `SANDBOX_ADMIN_*`, par défaut l'utilisateur `DB_USERNAME`) sert **uniquement** à `tp:sync` pour créer les schémas et accorder les droits. |
 | Rôle dédié | `sandbox_reader` : `SELECT` uniquement sur le schéma de chaque TP, aucun droit `CREATE`, `TEMP`, ni sur `pg_catalog` sensible. Créé par `docker/postgres/init.sql`. |
 | Schéma par TP | Chaque TP a son schéma (`tp_jointures`, `tp_agregats`…) chargé par une commande artisan `tp:sync`. La requête s'exécute avec `SET LOCAL search_path = tp_xxx`. |
 | Transaction lecture seule | `BEGIN TRANSACTION READ ONLY` puis `ROLLBACK` systématique. |
@@ -115,14 +115,38 @@ exécuter du SQL fourni par un utilisateur.**
 | Trop de lignes | 200, `error.code = too_many_rows` | « Plus de 1000 lignes : ajoute un filtre. » |
 | Trop de validations | 429 | « Patiente quelques secondes. » |
 
-## 6. Créer un TP (enseignant)
+## 6. Créer un TP
+
+### 6.1 TP de la plateforme (équipe, en fichiers)
 
 1. Écrire le dossier `backend/database/tps/<slug>/` : `schema.sql`, `seed.sql`,
-   `tp.yaml` (titre, difficulté, exercices avec énoncé, indices, solution, mode).
-2. `php artisan tp:sync <slug>` : crée le schéma dans `revision_sandbox`, applique les
+   `tp.php` (tableau PHP : code, titre, difficulté, position, TP prérequis, exercices avec
+   énoncé, indices, solution, mode). Format PHP plutôt que YAML pour éviter une dépendance
+   (`symfony/yaml`) : voir `database/tps/jointures/tp.php`.
+2. `php artisan tp:sync <slug>` (sans argument : tous les TP ; `--skip-sandbox` pour ne
+   remplir que les tables, par exemple en SQLite) : recrée le schéma dans `revision_sandbox`, applique les
    droits du rôle, met à jour les tables `tps` et `tp_exercises`.
 3. Tester chaque solution : `php artisan tp:check <slug>` (exécute chaque solution et
    vérifie qu'elle passe sa propre correction).
+
+### 6.2 TP créés par les utilisateurs (import Markdown)
+
+Format : [12-format-workshop-markdown.md](12-format-workshop-markdown.md#tp-sql). Le schéma et
+les données sont écrits par l'utilisateur : ils ne passent **jamais** par `sandbox_admin`
+(propriétaire, souvent superutilisateur). `App\Services\Sandbox\SandboxTpLoader` :
+
+| Mesure | Détail |
+|---|---|
+| Filtre textuel | `AuthorScriptInspector` : seulement CREATE TABLE / INDEX / TYPE, ALTER TABLE, INSERT ; pas de nom qualifié `schema.table`, pas de `pg_*`, `dblink`, `set_config`, `OWNER TO`, trigger, règle. Confort et messages clairs. |
+| Rôle par TP | `sandbox_admin` crée `rc_tp_u<id>` : LOGIN avec mot de passe aléatoire à usage unique, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOINHERIT, NOBYPASSRLS. Il possède seulement son schéma `tp_u<id>`. **C'est la vraie protection** : même `RESET ROLE` ne donne rien, la session n'a jamais été privilégiée. |
+| Accès | `REVOKE ALL ON SCHEMA public FROM PUBLIC`, `REVOKE TEMPORARY ON DATABASE … FROM PUBLIC` ; aucun droit sur les schémas des autres TP. |
+| Exécution | Connexion dédiée `sandbox_author` ouverte avec ce rôle, une transaction, `statement_timeout` 5 s par partie. |
+| Après chargement | Le rôle passe NOLOGIN ; `sandbox_reader` reçoit USAGE + SELECT ; les élèves passent par `SandboxSqlRunner` comme pour les autres TP. |
+| Vérification | Chaque solution s'exécute par `SandboxSqlRunner` ; erreur ou 0 ligne → 422, rien n'est gardé (schéma et rôle supprimés). L'aperçu utilise un schéma jetable `tp_check_<aléa>`. |
+| Suppression | `DROP OWNED BY` + `DROP ROLE` + `DROP SCHEMA … CASCADE`. |
+
+En production, `SANDBOX_ADMIN_*` doit pouvoir créer des rôles (`CREATEROLE`) et des schémas
+dans `revision_sandbox` ; il n'a pas besoin d'être superutilisateur.
 
 ## 7. Tests obligatoires
 
@@ -130,4 +154,14 @@ exécuter du SQL fourni par un utilisateur.**
   multi-instructions, calcul des points.
 - Feature (avec PostgreSQL) : `INSERT`/`DROP`/`pg_sleep(5)` refusés, timeout respecté,
   solution absente de toutes les réponses JSON, limite de débit.
-- Frontend : `runQuery` sur une instance PGlite de test.
+- Frontend : `runQuery` sur une instance PGlite de test (à écrire : PGlite charge du WASM,
+  à faire tourner dans un test Playwright plutôt que sous jsdom).
+
+TP d'utilisateurs : `tests/Unit/WorkshopMarkdown/TpMarkdownParserTest.php` (format, filtre
+`AuthorScriptInspector`), `tests/Feature/Api/V1/StudioTpTest.php` (chargeur simulé : aperçu,
+erreurs par ligne, TP privé puis partagé, points, 503). Le chargement réel a été vérifié sur
+PostgreSQL (aperçu, import, correction serveur).
+
+État actuel : unitaires `tests/Unit/Sandbox`, Feature `tests/Feature/Api/V1/TpTest.php`
+(runner simulé : verrous, indices, points, absence des solutions). Les refus `INSERT`,
+`pg_sleep`, timeout sont vérifiés à la main sur PostgreSQL et par `php artisan tp:check`.

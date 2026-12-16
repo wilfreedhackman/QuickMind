@@ -2,25 +2,27 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Cache;
 
+/**
+ * Jeu de démonstration complet : `php artisan migrate:fresh --seed`.
+ * Comptes : voir DemoSeeder (mot de passe « password »).
+ */
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
-        $this->call(WorkshopSeeder::class);
-
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+        $this->call([
+            WorkshopSeeder::class,
+            ContentSeeder::class,
+            TpSeeder::class,
+            DemoSeeder::class,
         ]);
+
+        Cache::flush(); // classement recalculé avec les nouvelles données
     }
 }

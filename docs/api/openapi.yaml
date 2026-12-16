@@ -6,6 +6,7 @@ info:
     API JSON de la plateforme Revision Cours. Conventions : docs/04-contrat-api.md.
     Authentification : Laravel Sanctum en mode SPA (cookie de session + en-tête X-XSRF-TOKEN).
     Les opérations marquées `x-status: todo` sont spécifiées mais pas encore implémentées.
+    Limites : `auth` 5/min (IP + e-mail), `tp-attempts` 20/min, reste de l'API 120/min.
 servers:
   - url: http://localhost:8000/api/v1
     description: Local
@@ -18,6 +19,8 @@ tags:
   - name: Pas à pas
   - name: TP SQL
   - name: Classement
+  - name: Mes workshops
+    description: Chaque utilisateur crée ses cours (import Markdown), les corrige et choisit de les partager (US-CRE).
 
 paths:
   /health:
@@ -36,7 +39,7 @@ paths:
     post:
       tags: [Auth]
       summary: Inscription
-      x-status: todo
+      x-status: done
       requestBody:
         required: true
         content:
@@ -57,7 +60,7 @@ paths:
     post:
       tags: [Auth]
       summary: Connexion (ouvre la session)
-      x-status: todo
+      x-status: done
       requestBody:
         required: true
         content:
@@ -74,11 +77,55 @@ paths:
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Demander un lien de réinitialisation (même réponse que le compte existe ou non)
+      x-status: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        "202":
+          description: Demande prise en compte
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Choisir un nouveau mot de passe avec le jeton reçu par e-mail
+      x-status: done
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, email, password, passwordConfirmation]
+              properties:
+                token: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                passwordConfirmation: { type: string }
+      responses:
+        "200":
+          description: Mot de passe modifié
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /auth/logout:
     post:
       tags: [Auth]
       summary: Déconnexion
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       responses:
         "204": { description: Session fermée }
@@ -95,7 +142,7 @@ paths:
     patch:
       tags: [Profil]
       summary: Mettre à jour le profil (thème, objectif, rappel)
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       requestBody:
         content:
@@ -115,7 +162,7 @@ paths:
     get:
       tags: [Profil]
       summary: Données de l'écran d'accueil
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       responses:
         "200":
@@ -130,10 +177,16 @@ paths:
   /workshops:
     get:
       tags: [Workshops]
-      summary: Workshops publiés, dans l'ordre d'affichage
+      summary: Catalogue (mes cours puis les exemples de la plateforme), ou espace public
+      description: |
+        Sans `space` : les exemples de la plateforme et, si une session existe, mes cours publiés.
+        `space=public` : les cours que leurs auteurs ont partagés (session requise, 401 sinon),
+        du plus récent au plus ancien. Les cours privés des autres n'apparaissent jamais.
       x-status: done
       parameters:
         - { name: category, in: query, schema: { $ref: "#/components/schemas/WorkshopCategory" } }
+        - { name: space, in: query, schema: { type: string, enum: [catalog, public], default: catalog } }
+        - { name: q, in: query, description: Recherche dans le titre et la description, schema: { type: string, maxLength: 80 } }
       responses:
         "200":
           description: OK
@@ -147,7 +200,7 @@ paths:
   /workshops/{slug}:
     get:
       tags: [Workshops]
-      summary: Détail d'un workshop
+      summary: Détail d'un workshop (exemple, mon cours, ou cours de l'espace public ; 404 sinon)
       x-status: done
       parameters: [{ $ref: "#/components/parameters/Slug" }]
       responses:
@@ -162,7 +215,7 @@ paths:
     get:
       tags: [Workshops]
       summary: Leçons du workshop avec leur statut pour l'utilisateur
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Slug" }]
       responses:
@@ -175,22 +228,57 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/LessonSummary" } }
 
+  /lessons/{id}:
+    get:
+      tags: [Workshops]
+      summary: Contenu d'une leçon (403 si elle est encore verrouillée)
+      x-status: done
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/Lesson" } } }
+        "403": { description: Leçon verrouillée }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /lessons/{id}/complete:
     post:
       tags: [Workshops]
       summary: Marquer une leçon comme terminée
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                timeSpentSeconds: { type: integer, minimum: 0, maximum: 36000, description: Temps passé sur la leçon (graphique de l'accueil) }
       responses:
-        "200": { description: Progression mise à jour }
+        "200":
+          description: Progression mise à jour (idempotent)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      lessonId: { type: integer }
+                      completedLessons: { type: integer }
+                      lessonsCount: { type: integer }
         "409": { description: Leçon verrouillée }
 
   /workshops/{slug}/quiz-attempts:
     post:
       tags: [Quiz]
       summary: Démarrer un quiz (renvoie les questions SANS les bonnes réponses)
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Slug" }]
       responses:
@@ -200,11 +288,38 @@ paths:
             application/json:
               schema: { type: object, properties: { data: { $ref: "#/components/schemas/QuizAttempt" } } }
 
+  /daily-challenge:
+    get:
+      tags: [Quiz]
+      summary: État du défi du jour (5 questions tirées de tous les workshops, +25 points)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/DailyChallenge" } } }
+
+  /daily-challenge/attempts:
+    post:
+      tags: [Quiz]
+      summary: Démarrer le défi du jour (une fois par jour)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "201":
+          description: Tentative créée
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/QuizAttempt" } } }
+        "409": { description: Défi déjà relevé aujourd'hui }
+
   /quiz-attempts/{id}/answers:
     post:
       tags: [Quiz]
       summary: Répondre à une question (correction serveur)
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody:
@@ -231,13 +346,14 @@ paths:
                       isCorrect: { type: boolean }
                       correctOptionId: { type: integer }
                       explanation: { type: string }
+        "403": { description: Tentative d'un autre utilisateur }
         "409": { description: Question déjà répondue ou tentative terminée }
 
   /quiz-attempts/{id}/finish:
     post:
       tags: [Quiz]
       summary: Terminer le quiz
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses:
@@ -261,7 +377,7 @@ paths:
     get:
       tags: [Pas à pas]
       summary: Cartes questions-réponses du workshop
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Slug" }]
       responses:
@@ -278,7 +394,7 @@ paths:
     post:
       tags: [Pas à pas]
       summary: Auto-évaluation d'une carte
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody:
@@ -291,16 +407,34 @@ paths:
               properties:
                 verdict: { type: string, enum: [compris, a_revoir] }
       responses:
-        "201": { description: Enregistré }
+        "201":
+          description: Enregistré (« à revoir » fait revenir la carte le lendemain)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      verdict: { type: string, enum: [compris, a_revoir] }
+                      nextReviewOn: { type: [string, "null"], format: date }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /tps:
     get:
       tags: [TP SQL]
-      summary: Liste des TP avec le statut de l'utilisateur
-      x-status: todo
+      summary: TP de la plateforme puis les miens, ou espace public (avec le statut de l'utilisateur)
+      description: |
+        Sans `space` : les TP de la plateforme, dans l'ordre, puis mes TP. `space=public` : les TP
+        que leurs auteurs ont partagés, du plus récent au plus ancien. Les TP privés des autres
+        n'apparaissent jamais (404 sur le détail).
+      x-status: done
       security: [{ sanctum: [] }]
       parameters:
         - { name: status, in: query, schema: { type: string, enum: [todo, done] } }
+        - { name: space, in: query, schema: { type: string, enum: [catalog, public], default: catalog } }
+        - { name: q, in: query, description: Recherche dans le titre et la description (espace public), schema: { type: string, maxLength: 80 } }
       responses:
         "200":
           description: OK
@@ -315,7 +449,7 @@ paths:
     get:
       tags: [TP SQL]
       summary: Détail d'un TP (schéma, données de départ, exercices sans solution)
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Slug" }]
       responses:
@@ -325,12 +459,13 @@ paths:
             application/json:
               schema: { type: object, properties: { data: { $ref: "#/components/schemas/TpDetail" } } }
         "403": { description: TP verrouillé }
+        "404": { $ref: "#/components/responses/NotFound" }
 
   /tp-exercises/{id}/hints:
     post:
       tags: [TP SQL]
       summary: Révéler l'indice suivant (réduit les points)
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
       responses:
@@ -347,12 +482,14 @@ paths:
                       index: { type: integer }
                       text: { type: string }
                       remaining: { type: integer }
+        "403": { description: TP verrouillé }
+        "409": { description: Plus aucun indice }
 
   /tp-exercises/{id}/attempts:
     post:
       tags: [TP SQL]
       summary: Valider une requête SQL dans le bac à sable
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters: [{ $ref: "#/components/parameters/Id" }]
       requestBody:
@@ -370,6 +507,7 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { data: { $ref: "#/components/schemas/TpVerdict" } } }
+        "403": { description: TP verrouillé }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
 
@@ -377,7 +515,7 @@ paths:
     get:
       tags: [Classement]
       summary: Classement de la promo
-      x-status: todo
+      x-status: done
       security: [{ sanctum: [] }]
       parameters:
         - { name: period, in: query, schema: { type: string, enum: [week, month, all], default: week } }
@@ -395,6 +533,331 @@ paths:
                     properties:
                       me: { $ref: "#/components/schemas/LeaderboardEntry" }
                       pointsToNextRank: { type: [integer, "null"] }
+                      cohort: { type: [string, "null"] }
+
+  # ---------------------------------------------------------------------------
+  # Mes workshops (US-CRE). Chaque utilisateur gère SES cours : WorkshopPolicy
+  # (propriétaire) ; le cours d'un autre, ou un exemple de la plateforme, répond 404.
+  # Format du fichier : docs/12-format-workshop-markdown.md.
+  # ---------------------------------------------------------------------------
+  /me/workshops/import/preview:
+    post:
+      tags: [Mes workshops]
+      summary: Analyser un fichier .md sans rien enregistrer
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody: { $ref: "#/components/requestBodies/MarkdownImport" }
+      responses:
+        "200":
+          description: Ce que l'import va créer
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/ImportPreview" } } }
+        "422":
+          description: |
+            Fichier invalide : `errors.markdown` liste les problèmes (jusqu'à 20), avec le numéro
+            de ligne quand il est connu, ex. « Ligne 12 : « Q ? » doit avoir exactement une bonne réponse ».
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /me/workshops/import:
+    post:
+      tags: [Mes workshops]
+      summary: Créer un cours à partir d'un fichier .md
+      description: Le cours appartient à l'utilisateur, il est publié (révisable tout de suite) et privé.
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody: { $ref: "#/components/requestBodies/MarkdownImport" }
+      responses:
+        "201": { $ref: "#/components/responses/StudioWorkshopResponse" }
+        "422": { description: Fichier invalide (voir l'aperçu), content: { application/json: { schema: { $ref: "#/components/schemas/ValidationError" } } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /me/tps/import/preview:
+    post:
+      tags: [Mes workshops]
+      summary: Analyser un TP SQL (.md) et le vérifier dans le bac à sable, sans rien garder
+      description: |
+        Le schéma et les données de l'auteur sont exécutés dans un schéma jetable, avec un rôle
+        PostgreSQL propre au TP (docs/06 §6), puis chaque solution est exécutée : elle doit réussir
+        et renvoyer au moins une ligne. Le schéma est supprimé aussitôt.
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody: { $ref: "#/components/requestBodies/MarkdownImport" }
+      responses:
+        "200":
+          description: Ce que l'import va créer
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/TpImportPreview" } } }
+        "422":
+          description: |
+            Fichier invalide ou SQL refusé : `errors.markdown` donne la ligne du fichier, ex.
+            « Ligne 27 : la solution de « Produits chers » échoue : relation "produit" does not exist ».
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { description: Bac à sable SQL indisponible, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /me/tps/import:
+    post:
+      tags: [Mes workshops]
+      summary: Créer un TP SQL à partir d'un fichier .md
+      description: Mêmes vérifications que l'aperçu ; le TP appartient à l'utilisateur, il est publié et privé.
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody: { $ref: "#/components/requestBodies/MarkdownImport" }
+      responses:
+        "201":
+          description: Créé
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioTp" } } }
+        "422": { description: Fichier invalide (voir l'aperçu), content: { application/json: { schema: { $ref: "#/components/schemas/ValidationError" } } } }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { description: Bac à sable SQL indisponible, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /me/tps:
+    get:
+      tags: [Mes workshops]
+      summary: Mes TP SQL
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/StudioTp" } } } }
+
+  /me/tps/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: integer } }]
+    patch:
+      tags: [Mes workshops]
+      summary: Partager (ou non) un de mes TP dans l'espace public
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [isPublic], properties: { isPublic: { type: boolean } } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioTp" } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Mes workshops]
+      summary: Supprimer un de mes TP (exercices, tentatives et schéma du bac à sable compris)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Supprimé }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /me/workshops:
+    get:
+      tags: [Mes workshops]
+      summary: Mes cours, brouillons compris
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "200":
+          description: OK (triés par position)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/StudioWorkshop" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      tags: [Mes workshops]
+      summary: Créer un cours vide (brouillon), à remplir ensuite
+      description: Sans slug, il est déduit du titre (suffixe -2, -3… si déjà pris).
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioWorkshopInput" }
+      responses:
+        "201": { $ref: "#/components/responses/StudioWorkshopResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/workshops/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Mes workshops]
+      summary: Workshop avec tout son contenu (leçons, questions avec bonnes réponses, cartes)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "200": { $ref: "#/components/responses/StudioWorkshopResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Mes workshops]
+      summary: Modifier, publier ou dépublier un workshop
+      description: |
+        Mise à jour partielle. `published: true` exige au moins une leçon publiée, une question ou une carte
+        (sinon 422 sur `published`). `isPublic: true` le partage dans l'espace public.
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioWorkshopInput" }
+      responses:
+        "200": { $ref: "#/components/responses/StudioWorkshopResponse" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Mes workshops]
+      summary: Supprimer un cours et tout son contenu (progression comprise)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Supprimé }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /me/workshops/{id}/lessons:
+    post:
+      tags: [Mes workshops]
+      summary: Ajouter une leçon (en fin de liste, ou à `position`)
+      x-status: done
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioLessonInput" }
+      responses:
+        "201": { description: Créée, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioLesson" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/lessons/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Mes workshops]
+      summary: Modifier ou déplacer une leçon
+      description: Changer `position` renumérote les autres leçons (positions continues 1..n).
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioLessonInput" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioLesson" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Mes workshops]
+      summary: Supprimer une leçon (les suivantes remontent d'un cran)
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /me/workshops/{id}/quiz-questions:
+    post:
+      tags: [Mes workshops]
+      summary: Ajouter une question de QCM
+      x-status: done
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioQuizQuestionInput" }
+      responses:
+        "201": { description: Créée, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioQuizQuestion" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/quiz-questions/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Mes workshops]
+      summary: Modifier ou déplacer une question
+      description: |
+        `options` remplace toute la liste : une proposition avec `id` est mise à jour,
+        sans `id` elle est créée, absente elle est supprimée.
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioQuizQuestionInput" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioQuizQuestion" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Mes workshops]
+      summary: Supprimer une question
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /me/workshops/{id}/qa-cards:
+    post:
+      tags: [Mes workshops]
+      summary: Ajouter une carte pas à pas
+      x-status: done
+      security: [{ sanctum: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioQaCardInput" }
+      responses:
+        "201": { description: Créée, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioQaCard" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /me/qa-cards/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    patch:
+      tags: [Mes workshops]
+      summary: Modifier ou déplacer une carte
+      x-status: done
+      security: [{ sanctum: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StudioQaCardInput" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioQaCard" } } } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Mes workshops]
+      summary: Supprimer une carte
+      x-status: done
+      security: [{ sanctum: [] }]
+      responses:
+        "204": { description: Supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
 
 components:
   securitySchemes:
@@ -407,6 +870,17 @@ components:
   parameters:
     Slug: { name: slug, in: path, required: true, schema: { type: string } }
     Id: { name: id, in: path, required: true, schema: { type: integer } }
+
+  requestBodies:
+    MarkdownImport:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [markdown]
+            properties:
+              markdown: { type: string, maxLength: 500000, description: Contenu du fichier .md (lu dans le navigateur ou collé) }
 
   responses:
     UserResponse:
@@ -429,6 +903,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
+    StudioWorkshopResponse:
+      description: Cours vu par son auteur
+      content:
+        application/json:
+          schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudioWorkshop" } } }
     TooManyRequests:
       description: Trop de requêtes
       headers:
@@ -463,6 +942,7 @@ components:
         id: { type: integer }
         name: { type: string }
         email: { type: string, format: email }
+        initials: { type: string, examples: [AM] }
         role: { type: string, enum: [student, teacher, admin] }
         cohort: { type: [string, "null"] }
         theme: { $ref: "#/components/schemas/ThemeId" }
@@ -479,9 +959,14 @@ components:
         description: { type: string }
         category: { $ref: "#/components/schemas/WorkshopCategory" }
         lessonsCount: { type: integer }
+        quizQuestionsCount: { type: integer }
+        qaCardsCount: { type: integer }
         durationMinutes: { type: integer }
         gradient: { $ref: "#/components/schemas/WorkshopGradient" }
         illustration: { $ref: "#/components/schemas/GlassIllustration" }
+        isMine: { type: boolean, description: Cours créé par l'utilisateur connecté }
+        isPublic: { type: boolean, description: Partagé dans l'espace public }
+        author: { type: [string, "null"], description: Nom de l'auteur (cours d'utilisateur, avec le détail et l'espace public) ; absent ou null pour un exemple }
         progress:
           type: [object, "null"]
           properties:
@@ -497,13 +982,55 @@ components:
         durationMinutes: { type: integer }
         status: { type: string, enum: [done, current, locked] }
 
+    Lesson:
+      allOf:
+        - $ref: "#/components/schemas/LessonSummary"
+        - type: object
+          properties:
+            contentMd: { type: string, description: Markdown restreint (titres, listes, tableaux, code) }
+            workshop:
+              type: object
+              properties:
+                slug: { type: string }
+                title: { type: string }
+                gradient: { $ref: "#/components/schemas/WorkshopGradient" }
+                lessonsCount: { type: integer }
+            nextPosition: { type: [integer, "null"] }
+
+    DailyChallenge:
+      type: object
+      properties:
+        available: { type: boolean }
+        questionsCount: { type: integer }
+        bonusPoints: { type: integer }
+        completedToday: { type: boolean }
+        score: { type: [integer, "null"] }
+        maxScore: { type: [integer, "null"] }
+
     Dashboard:
       type: object
       properties:
         currentWorkshop: { oneOf: [{ $ref: "#/components/schemas/Workshop" }, { type: "null" }] }
+        nextLesson:
+          type: [object, "null"]
+          properties:
+            id: { type: integer }
+            position: { type: integer }
+            title: { type: string }
         streakDays: { type: integer }
         lessonsCompleted: { type: integer }
         points: { type: integer }
+        dailyGoalMinutes: { type: integer }
+        leaderboardTop: { type: array, maxItems: 4, items: { $ref: "#/components/schemas/LeaderboardEntry" } }
+        myRank: { type: [integer, "null"] }
+        nextTp:
+          type: [object, "null"]
+          properties:
+            slug: { type: string }
+            code: { type: string }
+            title: { type: string }
+            completedExercises: { type: integer }
+            exercisesCount: { type: integer }
         timeSpent:
           type: array
           description: Un élément par jour du mois courant
@@ -518,6 +1045,15 @@ components:
       type: object
       properties:
         id: { type: integer }
+        isDaily: { type: boolean }
+        workshop:
+          type: [object, "null"]
+          description: null pour le défi du jour
+          properties:
+            slug: { type: string }
+            title: { type: string }
+            gradient: { $ref: "#/components/schemas/WorkshopGradient" }
+            illustration: { $ref: "#/components/schemas/GlassIllustration" }
         questions:
           type: array
           items:
@@ -532,7 +1068,7 @@ components:
                   properties:
                     id: { type: integer }
                     label: { type: string }
-        timeLimitSeconds: { type: integer }
+        timeLimitSeconds: { type: integer, description: 30 s par question }
 
     QaCard:
       type: object
@@ -546,6 +1082,7 @@ components:
         codeExample: { type: [string, "null"] }
         codeLanguage: { type: [string, "null"] }
         lastVerdict: { type: [string, "null"], enum: [compris, a_revoir, null] }
+        dueForReview: { type: boolean }
 
     TpSummary:
       type: object
@@ -554,12 +1091,16 @@ components:
         code: { type: string, examples: [TP2] }
         slug: { type: string }
         title: { type: string }
+        summary: { type: string }
         exercisesCount: { type: integer }
         durationMinutes: { type: integer }
         difficulty: { type: integer, minimum: 1, maximum: 3 }
         status: { type: string, enum: [done, in_progress, todo, locked] }
         completedExercises: { type: integer }
         grade: { type: [string, "null"], examples: ["18/20"] }
+        isMine: { type: boolean, description: TP créé par l'utilisateur connecté (pas de points pour lui sur ce TP) }
+        isPublic: { type: boolean }
+        author: { type: [string, "null"], description: Auteur d'un TP d'utilisateur ; absent pour la plateforme }
 
     TpDetail:
       allOf:
@@ -592,7 +1133,9 @@ components:
                   title: { type: string }
                   instructions: { type: string }
                   hintsCount: { type: integer }
+                  revealedHints: { type: array, items: { type: string }, description: Indices déjà révélés à l'utilisateur }
                   maxPoints: { type: integer }
+                  orderMatters: { type: boolean }
                   status: { type: string, enum: [done, current, todo] }
 
     TpVerdict:
@@ -609,6 +1152,14 @@ components:
             reason: { type: string, enum: [columns, row_count, values, order] }
             expected: {}
             actual: {}
+        error:
+          type: [object, "null"]
+          description: Erreur SQL (la réponse reste en 200, voir docs/06-moteur-tp-sql.md)
+          properties:
+            code: { type: string, enum: [syntax, timeout, read_only, too_many_rows] }
+            message: { type: string }
+        columns: { type: array, items: { type: string } }
+        rows: { type: array, maxItems: 200, items: { type: array, items: {} } }
 
     LeaderboardEntry:
       type: object
@@ -619,3 +1170,182 @@ components:
         initials: { type: string }
         points: { type: integer }
         isMe: { type: boolean }
+
+    StudioWorkshop:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string, enum: [donnees, algo, reseaux, ia, securite] }
+        gradient: { type: string, enum: [blue, pink, green, orange, violet] }
+        illustration: { type: string, enum: [db, cube, planet, bulb, shield] }
+        durationMinutes: { type: integer }
+        position: { type: integer }
+        published: { type: boolean }
+        isPublic: { type: boolean }
+        publishedAt: { type: [string, "null"], format: date-time }
+        updatedAt: { type: [string, "null"], format: date-time }
+        lessonsCount: { type: integer, description: Toutes les leçons, publiées ou non }
+        quizQuestionsCount: { type: integer }
+        qaCardsCount: { type: integer }
+        lessons: { type: array, items: { $ref: "#/components/schemas/StudioLesson" }, description: Seulement sur GET/POST/PATCH d'un workshop }
+        quizQuestions: { type: array, items: { $ref: "#/components/schemas/StudioQuizQuestion" } }
+        qaCards: { type: array, items: { $ref: "#/components/schemas/StudioQaCard" } }
+
+    StudioWorkshopInput:
+      type: object
+      description: Tous les champs sauf slug, position et published sont requis en POST ; tous sont facultatifs en PATCH.
+      properties:
+        title: { type: string, maxLength: 120 }
+        slug: { type: [string, "null"], maxLength: 80, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        description: { type: string, maxLength: 500 }
+        category: { type: string, enum: [donnees, algo, reseaux, ia, securite] }
+        gradient: { type: string, enum: [blue, pink, green, orange, violet] }
+        illustration: { type: string, enum: [db, cube, planet, bulb, shield] }
+        durationMinutes: { type: integer, minimum: 5, maximum: 6000 }
+        position: { type: integer, minimum: 0 }
+        published: { type: boolean }
+        isPublic: { type: boolean }
+
+    StudioLesson:
+      type: object
+      properties:
+        id: { type: integer }
+        position: { type: integer }
+        title: { type: string }
+        kind: { type: string, enum: [cours, exercice, atelier, cas] }
+        durationMinutes: { type: integer }
+        contentMd: { type: string }
+        published: { type: boolean }
+
+    StudioLessonInput:
+      type: object
+      description: title, kind, durationMinutes et contentMd requis en POST. Une nouvelle leçon est publiée sauf published false.
+      properties:
+        title: { type: string, maxLength: 160 }
+        kind: { type: string, enum: [cours, exercice, atelier, cas] }
+        durationMinutes: { type: integer, minimum: 1, maximum: 600 }
+        contentMd: { type: string, maxLength: 50000 }
+        position: { type: integer, minimum: 1 }
+        published: { type: boolean }
+
+    StudioQuizQuestion:
+      type: object
+      description: Contient la bonne réponse (isCorrect) ; renvoyé seulement à l'auteur du cours.
+      properties:
+        id: { type: integer }
+        position: { type: integer }
+        prompt: { type: string }
+        explanation: { type: string }
+        isDailyPool: { type: boolean, description: Peut être tirée pour le défi du jour de l'auteur (si le cours est publié) }
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              label: { type: string }
+              isCorrect: { type: boolean }
+
+    StudioQuizQuestionInput:
+      type: object
+      description: prompt, explanation et options requis en POST. Exactement une proposition isCorrect.
+      properties:
+        prompt: { type: string, maxLength: 300 }
+        explanation: { type: string, maxLength: 1000 }
+        isDailyPool: { type: boolean }
+        position: { type: integer, minimum: 1 }
+        options:
+          type: array
+          minItems: 2
+          maxItems: 6
+          items:
+            type: object
+            required: [label, isCorrect]
+            properties:
+              id: { type: [integer, "null"] }
+              label: { type: string, maxLength: 200 }
+              isCorrect: { type: boolean }
+
+    StudioQaCard:
+      type: object
+      properties:
+        id: { type: integer }
+        position: { type: integer }
+        shortTitle: { type: string }
+        question: { type: string }
+        hint: { type: string }
+        answerMd: { type: string }
+        codeExample: { type: [string, "null"] }
+        codeLanguage: { type: [string, "null"] }
+
+    StudioQaCardInput:
+      type: object
+      description: shortTitle, question, hint et answerMd requis en POST.
+      properties:
+        shortTitle: { type: string, maxLength: 60 }
+        question: { type: string, maxLength: 300 }
+        hint: { type: string, maxLength: 300 }
+        answerMd: { type: string, maxLength: 10000 }
+        codeExample: { type: [string, "null"], maxLength: 5000 }
+        codeLanguage: { type: [string, "null"], maxLength: 20 }
+        position: { type: integer, minimum: 1 }
+
+    ImportPreview:
+      type: object
+      properties:
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: "#/components/schemas/WorkshopCategory" }
+        gradient: { $ref: "#/components/schemas/WorkshopGradient" }
+        illustration: { $ref: "#/components/schemas/GlassIllustration" }
+        durationMinutes: { type: integer }
+        lessons:
+          type: array
+          items:
+            type: object
+            properties:
+              title: { type: string }
+              kind: { type: string, enum: [cours, exercice, atelier, cas] }
+              durationMinutes: { type: integer }
+        quizQuestions:
+          type: array
+          items: { type: object, properties: { prompt: { type: string }, optionsCount: { type: integer } } }
+        qaCards:
+          type: array
+          items: { type: object, properties: { shortTitle: { type: string } } }
+
+    TpImportPreview:
+      type: object
+      properties:
+        title: { type: string }
+        summary: { type: string }
+        difficulty: { type: integer, minimum: 1, maximum: 3 }
+        durationMinutes: { type: integer }
+        tables:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              columns:
+                type: array
+                items: { type: object, properties: { name: { type: string }, type: { type: string }, key: { type: [string, "null"], enum: [PK, FK, null] } } }
+        exercises:
+          type: array
+          items: { type: object, properties: { title: { type: string }, hintsCount: { type: integer }, maxPoints: { type: integer } } }
+
+    StudioTp:
+      type: object
+      properties:
+        id: { type: integer }
+        slug: { type: string }
+        title: { type: string }
+        summary: { type: string }
+        difficulty: { type: integer }
+        durationMinutes: { type: integer }
+        exercisesCount: { type: integer }
+        isPublic: { type: boolean }
+        createdAt: { type: [string, "null"], format: date-time }

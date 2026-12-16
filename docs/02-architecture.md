@@ -64,7 +64,7 @@ frontend/src/
     tp-sql/    pages/ components/ api/ engine/   # engine = wrapper PGlite
     leaderboard/ …
     profile/   …
-    admin/     …
+    studio/    pages/ components/ api/   # créer un cours (import .md), mes workshops
   shared/
     api/        # http.ts (Axios), queryClient.ts, types communs
     theme/      # themes.ts, ThemeProvider, useTheme
@@ -109,6 +109,17 @@ backend/
 3. L'API exécute la requête dans le bac à sable (schéma du TP, rôle lecture seule,
    timeout), compare avec le résultat de la solution, enregistre la tentative et les points.
 4. Réponse : verdict, écarts éventuels, points gagnés.
+
+### PWA et hors ligne
+- `public/manifest.webmanifest` + icônes `public/icons/` : application installable
+  (bouton dans le profil via `beforeinstallprompt`, consigne manuelle sur iOS).
+- `public/sw.js`, enregistré en production seulement (`shared/pwa/registerServiceWorker.ts`) :
+  précache la coquille et les fichiers d'entrée, cache d'abord pour `/assets/*` (versionnés
+  par Vite, y compris le WASM de PGlite une fois chargé), réseau d'abord pour les navigations
+  avec repli sur `index.html`. `/api` et `/sanctum` ne passent **jamais** par le cache.
+- TanStack Query en `networkMode: 'offlineFirst'` : hors ligne, les requêtes échouent
+  vite et l'écran affiche « Tu es hors ligne » au lieu d'un chargement sans fin.
+- `meta[name=theme-color]` suit le fond du thème actif.
 
 ## Environnements
 

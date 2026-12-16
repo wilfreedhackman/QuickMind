@@ -1,12 +1,9 @@
+import { Link } from 'react-router'
+import { GlassIllustration } from '@/shared/ui/GlassIllustration'
+import { GRADIENT_CLASS } from '@/shared/ui/gradients'
+import { Icon } from '@/shared/ui/Icon'
+import { plural } from '@/shared/lib/format'
 import type { Workshop } from '../api/types'
-
-const GRADIENT_CLASS: Record<Workshop['gradient'], string> = {
-  blue: 'bg-grad-blue',
-  pink: 'bg-grad-pink',
-  green: 'bg-grad-green',
-  orange: 'bg-grad-orange',
-  violet: 'bg-grad-violet',
-}
 
 /** Inclinaisons alternées des cartes empilées (voir maquette, écran Workshops). */
 const ROTATIONS = [
@@ -20,28 +17,37 @@ const ROTATIONS = [
 interface Props {
   workshop: Workshop
   index: number
-  onOpen: (workshop: Workshop) => void
+  stacked?: boolean
 }
 
-export function WorkshopCard({ workshop, index, onOpen }: Props) {
+/** US-WS-01 : carte en dégradé, inclinée, illustration en verre qui dépasse en haut à droite. */
+export function WorkshopCard({ workshop, index, stacked = true }: Props) {
+  const done = workshop.progress?.completedLessons ?? 0
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(workshop)}
-      className={`relative block h-[190px] w-full rounded-[30px] text-left shadow-[0_-6px_24px_rgb(0_0_0/0.18)] transition-transform duration-200 hover:-translate-y-1.5 hover:rotate-0 focus-visible:outline-2 focus-visible:outline-offset-4 ${GRADIENT_CLASS[workshop.gradient]} ${ROTATIONS[index % ROTATIONS.length]} ${index > 0 ? '-mt-3.5' : ''}`}
+    <Link
+      to={`/workshops/${workshop.slug}`}
+      className={`rc-tilt text-on-grad relative block h-[190px] w-full rounded-[30px] shadow-[0_-6px_24px_rgb(0_0_0/0.18)] transition-transform duration-200 hover:-translate-y-1.5 hover:rotate-0 focus-visible:-translate-y-1.5 focus-visible:rotate-0 ${GRADIENT_CLASS[workshop.gradient]} ${ROTATIONS[index % ROTATIONS.length]} ${stacked && index > 0 ? '-mt-3.5' : ''}`}
     >
-      {/* TODO(design) : illustration en verre <GlassIllustration kind={workshop.illustration} /> */}
-      <span className="absolute top-5 left-5 inline-flex items-center gap-1.5 rounded-full bg-white/60 px-3.5 py-2 text-[13px] font-semibold text-[#17161c]">
-        {workshop.lessonsCount} leçons
+      <GlassIllustration
+        kind={workshop.illustration}
+        className="pointer-events-none absolute -top-7 right-0.5 size-[150px]"
+      />
+      <span className="absolute top-5 left-5 inline-flex items-center gap-1.5 rounded-full bg-white/60 px-3.5 py-2 text-[13px] font-semibold">
+        <Icon name="book" size={15} />
+        {plural(workshop.lessonsCount, 'leçon')}
+        {done > 0 && <span aria-label={`${done} terminées`}>· {done} ✓</span>}
       </span>
       <span className="absolute right-5 bottom-5 left-5 flex flex-col gap-1.5">
-        <span className="text-[23px] font-extrabold tracking-tight text-[#111114]">
-          {workshop.title}
-        </span>
-        <span className="max-w-[300px] text-sm leading-snug text-[#24232a]">
+        <span className="text-[23px] font-extrabold tracking-tight">{workshop.title}</span>
+        <span className="text-on-grad-muted line-clamp-2 max-w-[300px] text-sm leading-snug">
           {workshop.description}
         </span>
+        {(workshop.isMine || workshop.author) && (
+          <span className="text-[13px] font-semibold">
+            {workshop.isMine ? 'Ton cours' : `par ${workshop.author}`}
+          </span>
+        )}
       </span>
-    </button>
+    </Link>
   )
 }

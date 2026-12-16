@@ -30,5 +30,6 @@ class WorkshopSeeder extends Seeder
                 'published_at' => now(),
             ]);
         }
+
     }
 }

@@ -99,6 +99,40 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        /*
+         * Bac à sable des TP SQL (docs/06-moteur-tp-sql.md).
+         * « sandbox » : rôle en lecture seule, utilisé UNIQUEMENT par SandboxSqlRunner.
+         * « sandbox_admin » : propriétaire des schémas, utilisé UNIQUEMENT par tp:sync et SandboxTpLoader
+         *   (qui exécute le SQL des auteurs avec un rôle propre à chaque TP, jamais avec celui-ci).
+         */
+        'sandbox' => [
+            'driver' => 'pgsql',
+            'host' => env('SANDBOX_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('SANDBOX_DB_PORT', env('DB_PORT', '5432')),
+            'database' => env('SANDBOX_DB_DATABASE', 'revision_sandbox'),
+            'username' => env('SANDBOX_DB_USERNAME', 'sandbox_reader'),
+            'password' => env('SANDBOX_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
+        'sandbox_admin' => [
+            'driver' => 'pgsql',
+            'host' => env('SANDBOX_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('SANDBOX_DB_PORT', env('DB_PORT', '5432')),
+            'database' => env('SANDBOX_DB_DATABASE', 'revision_sandbox'),
+            'username' => env('SANDBOX_ADMIN_USERNAME', env('DB_USERNAME')),
+            'password' => env('SANDBOX_ADMIN_PASSWORD', env('DB_PASSWORD')),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

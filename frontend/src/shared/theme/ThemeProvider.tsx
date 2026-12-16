@@ -19,6 +19,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem(THEME_STORAGE_KEY, theme)
+    // Barre d'état / de titre de la PWA assortie au fond du thème.
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--rc-bg').trim()
+    if (bg) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg)
   }, [theme])
 
   const setTheme = useCallback((t: ThemeId) => setThemeState(t), [])

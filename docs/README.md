@@ -16,6 +16,7 @@ Lis les documents dans l'ordre la première fois. Ensuite, sers-t'en comme réf�
 | 09 | [Conventions de code](09-conventions-de-code.md) | Tu écris du code |
 | 10 | [Git, CI et livraison](10-git-et-livraison.md) | Tu ouvres une PR, tu livres |
 | 11 | [Roadmap](11-roadmap.md) | Tu choisis la prochaine tâche |
+| 12 | [Format d'un workshop en Markdown](12-format-workshop-markdown.md) | Tu touches à l'import ou aux prompts |
 
 ## Décisions d'architecture (ADR)
 
@@ -25,6 +26,7 @@ Lis les documents dans l'ordre la première fois. Ensuite, sers-t'en comme réf�
 | [0002](adr/0002-themes-variables-css.md) | Thèmes par variables CSS |
 | [0003](adr/0003-bac-a-sable-sql-pglite.md) | TP SQL : PGlite + bac à sable serveur |
 | [0004](adr/0004-auth-sanctum-spa.md) | Authentification Sanctum SPA |
+| [0005](adr/0005-cours-crees-par-les-utilisateurs.md) | Cours créés par les utilisateurs, import Markdown, espace public |
 
 Nouvelle décision structurante → copier [`adr/0000-modele.md`](adr/0000-modele.md),
 numéroter, ouvrir une PR.

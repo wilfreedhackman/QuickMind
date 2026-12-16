@@ -12,17 +12,21 @@ Maquette de référence : voir [`05-design-system.md`](05-design-system.md).
 |---|---|---|
 | `/bienvenue` | Onboarding | public |
 | `/connexion`, `/inscription` | Authentification | public |
+| `/mot-de-passe-oublie`, `/reinitialisation?token=&email=` | Mot de passe oublié, nouveau mot de passe (lien de l'e-mail) | public |
 | `/` | Accueil (aperçu) | connecté |
 | `/workshops` | Liste des workshops | connecté |
 | `/workshops/:slug` | Détail d'un workshop | connecté |
 | `/workshops/:slug/lecons/:position` | Leçon | connecté |
 | `/workshops/:slug/quiz` | Quiz | connecté |
+| `/defi-du-jour` | Défi du jour (même écran que le quiz, questions de tous les workshops) | connecté |
 | `/workshops/:slug/pas-a-pas` | Questions-réponses pas à pas | connecté |
 | `/tp` | Liste des TP SQL | connecté |
 | `/tp/:slug/exercices/:position` | Exercice de TP | connecté |
 | `/classement` | Classement | connecté |
 | `/profil` | Profil et thèmes | connecté |
-| `/admin/*` | Back-office | `teacher`, `admin` |
+| `/creer` | Créer un cours (prompt, dépôt du .md, aperçu, import) | connecté |
+| `/mes-workshops`, `/mes-workshops/:id` | Mes cours : liste, correction, publication, partage | connecté |
+| `/espace-public` | Cours partagés par les utilisateurs, avec recherche | connecté |
 
 **Navigation principale** : 5 entrées (Accueil, Workshops, TP SQL, Classement, Profil).
 Mobile : barre flottante en pilule, en bas. Desktop (≥ 768 px) : barre latérale gauche.
@@ -76,13 +80,13 @@ un quiz, une série pas à pas ou un exercice de TP ce jour-là (fuseau de l'uti
 - au survol / focus, la carte se redresse et se soulève ;
 - desktop : grille de 3 colonnes de cartes inclinées, filtres par catégorie.
 - Critère : étant donné 5 workshops publiés, quand j'ouvre `/workshops`, alors je vois
-  5 cartes dans l'ordre défini par l'enseignant ; les brouillons n'apparaissent pas.
+  5 cartes dans l'ordre défini par l'auteur ; les brouillons n'apparaissent pas.
 
 **US-WS-02 Détail** : en-tête en dégradé, durée, nombre de leçons, progression,
 liste des leçons avec statut (terminée / en cours / verrouillée), boutons
 « Lancer le quiz » et « Questions-réponses pas à pas », ressources téléchargeables.
 - Une leçon est verrouillée tant que la précédente n'est pas terminée
-  (sauf si l'enseignant désactive le verrouillage).
+  (sauf si l'auteur désactive le verrouillage).
 
 **US-WS-03 Leçon** : contenu Markdown (titres, code coloré, images), bouton
 « Marquer comme terminée » qui fait avancer la progression.
@@ -141,14 +145,40 @@ est **immédiat** sur tous les écrans, mémorisé localement et synchronisé su
   alors le même thème s'applique.
 **US-PROF-03** Je règle un rappel quotidien, mon objectif de minutes par jour et la langue.
 
-## ADM : back-office (enseignant)
+## CRE : créer ses cours et les partager
 
-**US-ADM-01** Créer / modifier / publier un workshop (titre, description, catégorie,
-dégradé, illustration, ordre) et ses leçons.
-**US-ADM-02** Créer des questions de quiz et des séries pas à pas.
-**US-ADM-03** Créer un TP SQL : script de schéma + données, exercices (consigne, requête
-solution, indices, ordre significatif oui/non).
-**US-ADM-04** Voir la progression de la promo par workshop et par TP.
+Chaque utilisateur crée ses propres cours ; il n'y a pas de rôle enseignant (ADR-0005).
+Format du fichier : [12-format-workshop-markdown.md](12-format-workshop-markdown.md).
+
+**US-CRE-01 Générer le fichier** : sur `/creer`, je choisis un type (cours complet, quiz seul,
+fiches pas à pas), un sujet, un niveau et des consignes ; je copie le prompt pour l'IA de mon choix.
+**US-CRE-02 Importer** : je dépose le `.md` (ou je colle son texte) ; un aperçu montre la carte et
+ce qui va être créé, ou les erreurs avec leur numéro de ligne. « Créer le cours » l'enregistre.
+**US-CRE-03 Gérer mes cours** : dans `/mes-workshops`, je corrige les infos, leçons, questions
+et cartes, je les réordonne, je dépublie ou je supprime un cours.
+**US-CRE-05 Créer un TP SQL** : je choisis le format « TP SQL », l'IA écrit le schéma, les
+données et les exercices ; à l'import, le serveur exécute tout dans le bac à sable et vérifie
+chaque solution. Mon TP apparaît dans « TP SQL » et « Mes workshops » (partage, suppression).
+**US-CRE-04 Espace public** : je coche « Partager dans l'espace public » ; mon cours apparaît
+dans `/espace-public` avec mon nom, et tout utilisateur connecté peut le réviser.
+
+Critères d'acceptation (livrés) :
+- Un cours importé appartient à son auteur, est **publié** et **privé** : il apparaît en tête de
+  ses Workshops, jamais chez les autres tant qu'il n'est pas partagé.
+- Les 5 workshops de la plateforme (sans auteur) restent visibles de tous, comme exemples.
+- Un fichier invalide n'enregistre rien ; jusqu'à 20 erreurs en français, « Ligne N : … ».
+- Une question a 2 à 6 propositions et **exactement une** bonne réponse ; la bonne réponse
+  n'est renvoyée qu'à l'auteur.
+- Seul l'auteur modifie ou supprime son cours ; le cours d'un autre répond 404 (même partagé).
+- Publier exige au moins une leçon, une question ou une carte. L'écran du workshop masque ce
+  qui est vide (pas de bouton quiz sans question).
+- Le défi du jour tire les questions des exemples et de **mes** cours.
+- Les positions restent continues (1..n) pour que `/workshops/{slug}/lecons/{n}` reste valide.
+- TP SQL importé : le SQL de l'auteur ne s'exécute qu'avec un rôle PostgreSQL propre au TP
+  (docs/06 §6.2) ; une solution qui échoue ou ne renvoie rien bloque l'import, avec la ligne.
+  Pas de points pour l'auteur sur son propre TP. Les TP partagés apparaissent dans l'espace public.
+- Hors périmètre pour l'instant : modification d'un TP importé dans l'interface (supprimer puis
+  réimporter), modération et signalement des contenus partagés, copie d'un cours public.
 
 ## Exigences non fonctionnelles
 
@@ -159,5 +189,6 @@ solution, indices, ordre significatif oui/non).
 | Compatibilité | 2 dernières versions de Chrome, Firefox, Safari, Edge ; iOS 17+, Android 12+ |
 | Responsive | de 360 px à 1920 px de large |
 | Langue | interface en français, textes centralisés pour une traduction future |
+| PWA | installable (manifeste, icônes, service worker) ; la coquille de l'application s'ouvre hors ligne avec un message clair ; les réponses de l'API ne sont jamais mises en cache |
 | Disponibilité | 99,5 % mensuel |
 | RGPD | voir [`07-securite-et-donnees-personnelles.md`](07-securite-et-donnees-personnelles.md) |

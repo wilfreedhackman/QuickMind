@@ -1,9 +1,19 @@
-/** Page provisoire pour les routes spécifiées mais pas encore développées (voir docs/11-roadmap.md). */
-export function PlaceholderPage({ title }: { title: string }) {
+import { ButtonLink } from './Button'
+import { Page, PageTitle } from './Page'
+
+/** Écran d'attente : route spécifiée mais livrée dans un lot ultérieur (docs/11-roadmap.md), ou 404. */
+export function PlaceholderPage({
+  title,
+  text = 'Cet écran arrive dans un prochain lot.',
+}: {
+  title: string
+  text?: string
+}) {
   return (
-    <section className="px-5 pt-14 pb-36 md:px-10">
-      <h1 className="text-[34px] font-extrabold tracking-tight">{title}</h1>
-      <p className="text-muted mt-2">À implémenter selon la maquette.</p>
-    </section>
+    <Page>
+      <PageTitle>{title}</PageTitle>
+      <p className="text-muted mb-6">{text}</p>
+      <ButtonLink to="/">Retour à l’accueil</ButtonLink>
+    </Page>
   )
 }

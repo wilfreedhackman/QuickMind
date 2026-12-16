@@ -32,7 +32,7 @@ erDiagram
 | name | string | requis |
 | email | string | unique, requis |
 | password | string | haché (bcrypt) |
-| role | enum `student` \| `teacher` \| `admin` | défaut `student` |
+| role | enum `student` \| `teacher` \| `admin` | défaut `student` ; ne donne aucun droit sur les workshops (ADR-0005) |
 | cohort_id | FK `cohorts` nullable | promo |
 | theme | string(16) | `nuit` \| `lin` \| `ocean` \| `aurore` \| `menthe`, défaut `nuit` |
 | daily_goal_minutes | smallint | défaut 30 |
@@ -53,6 +53,8 @@ erDiagram
 | duration_minutes | smallint | estimation affichée |
 | position | smallint | ordre d'affichage |
 | published_at | timestamp nullable | `null` = brouillon |
+| owner_id | FK users nullable, suppression en cascade | auteur ; `null` = exemple de la plateforme, visible de tous |
+| is_public | boolean, défaut `false` | partagé dans l'espace public (cours d'un utilisateur) |
 
 ### `lessons`
 `workshop_id`, `position`, `title`, `kind` (`cours` \| `exercice` \| `atelier` \| `cas`),
@@ -69,7 +71,8 @@ Index unique (`workshop_id`, `position`).
 
 ### `quiz_attempts` et `quiz_answers`
 - `quiz_attempts` : `user_id`, `workshop_id` nullable (null = défi du jour), `started_at`,
-  `finished_at`, `score`, `max_score`.
+  `finished_at`, `score`, `max_score`, `question_ids` (json : questions tirées, dans l'ordre,
+  pour corriger sans jamais renvoyer les bonnes réponses).
 - `quiz_answers` : `quiz_attempt_id`, `quiz_question_id`, `quiz_option_id`, `is_correct`,
   `answered_at`.
 
@@ -90,6 +93,11 @@ Index unique (`workshop_id`, `position`).
 ### `tp_attempts`
 `user_id`, `tp_exercise_id`, `submitted_sql`, `is_correct`, `hints_used`, `points`,
 `duration_ms` (exécution), `error_message` nullable, `created_at`.
+
+### `tp_hint_reveals`
+`user_id`, `tp_exercise_id`, `hint_index`, `created_at`. Unique (`user_id`, `tp_exercise_id`,
+`hint_index`). Mémorise les indices déjà révélés : ils restent affichés et comptent dans la
+pénalité de points (voir doc 06) même si la page est rechargée.
 
 ### `point_events`
 Journal immuable des points : `user_id`, `source_type` / `source_id` (polymorphe),
